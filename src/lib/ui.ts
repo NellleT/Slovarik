@@ -17,9 +17,11 @@ interface UiState {
   toast: Toast | null;
   /** word to prefill on the Add screen */
   addDraft: string | null;
+  /** topic to filter the dictionary by when it opens ('' = words without a topic) */
+  libraryTopic: string | null;
 }
 
-let state: UiState = { screen: 'review', editing: null, settings: false, toast: null, addDraft: null };
+let state: UiState = { screen: 'review', editing: null, settings: false, toast: null, addDraft: null, libraryTopic: null };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<UiState>) {
@@ -45,6 +47,13 @@ export const takeAddDraft = () => {
   const d = state.addDraft;
   if (d !== null) state = { ...state, addDraft: null };
   return d;
+};
+
+export const openLibrary = (topic: string) => set({ screen: 'library', libraryTopic: topic });
+export const takeLibraryTopic = () => {
+  const t = state.libraryTopic;
+  if (t !== null) state = { ...state, libraryTopic: null };
+  return t;
 };
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;

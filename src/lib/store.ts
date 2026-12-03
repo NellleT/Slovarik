@@ -84,6 +84,7 @@ const EMPTY_FIELDS: CardFields = {
   ru: '',
   example: '',
   note: '',
+  topic: '',
 };
 
 function normalizeCard(c: any, now = Date.now()): Card {

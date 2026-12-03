@@ -69,6 +69,7 @@ const fields = (word: string) => ({
   ru: word.toUpperCase(),
   example: '',
   note: '',
+  topic: '',
 });
 const words = (d: Awaited<ReturnType<typeof device>>) =>
   d.store

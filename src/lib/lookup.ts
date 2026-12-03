@@ -1,6 +1,7 @@
 import { parsePage, type Article, type Entry } from './wikitext';
 import { t } from './i18n';
 import { looksGarbled, repairMojibake } from './mojibake';
+import { pickSense, topicKeys, type Pick } from './topics';
 import type { CardFields } from './types';
 
 const WIKI_API = 'https://de.wiktionary.org/w/api.php';
@@ -19,24 +20,48 @@ export interface LookupResult {
   machine: { en: string; ru: string };
   articleHint: Article | null;
   reflexive: boolean;
+  /** topic the card is added under */
+  topic: string;
+  /** homonym and meaning to start with: the one that fits the topic */
+  pick: Pick;
 }
 
 export class LookupError extends Error {}
 
-const cache = new Map<string, Promise<LookupResult>>();
+type Found = Omit<LookupResult, 'machine' | 'topic' | 'pick'>;
 
-export function lookup(input: string): Promise<LookupResult> {
-  const key = input.trim().replace(/\s+/g, ' ');
-  let p = cache.get(key);
+const cache = new Map<string, Promise<Found>>();
+const mtCache = new Map<string, Promise<string>>();
+
+function cached<T>(map: Map<string, Promise<T>>, key: string, make: () => Promise<T>): Promise<T> {
+  let p = map.get(key);
   if (!p) {
-    p = doLookup(key);
-    cache.set(key, p);
-    p.catch(() => cache.delete(key));
+    p = make();
+    map.set(key, p);
+    p.catch(() => map.delete(key));
   }
   return p;
 }
 
-async function doLookup(input: string): Promise<LookupResult> {
+/** Looks a word up; with a topic, the meaning that belongs to the topic comes first. */
+export async function lookup(input: string, topic = ''): Promise<LookupResult> {
+  const key = input.trim().replace(/\s+/g, ' ');
+  const found = await cached(cache, key, () => findEntries(key));
+  const pick = pickSense(found.entries, topicKeys(topic), found.articleHint);
+  const sense = found.entries[pick.entry]?.senses[pick.sense];
+  const lemma = found.title ?? found.query;
+  const mt = async (to: 'en' | 'ru') => {
+    const k = `${to}:${lemma}`;
+    const text = await cached(mtCache, k, () => machineTranslate(lemma, to));
+    if (!text) mtCache.delete(k); // MyMemory may just have been unreachable
+    return text;
+  };
+  const [en, ru] = await Promise.all([sense?.en.length ? '' : mt('en'), sense?.ru.length ? '' : mt('ru')]);
+  if (found.entries.length === 0 && !en && !ru) throw new LookupError('not-found');
+  return { ...found, machine: { en, ru }, topic: topic.trim(), pick };
+}
+
+async function findEntries(input: string): Promise<Found> {
   let word = input;
   let articleHint: Article | null = null;
   let reflexive = false;
@@ -52,12 +77,11 @@ async function doLookup(input: string): Promise<LookupResult> {
     word = refl[1];
   }
 
-  const result: LookupResult = {
+  const result: Found = {
     query: word,
     title: null,
     entries: [],
     baseFrom: null,
-    machine: { en: '', ru: '' },
     articleHint,
     reflexive,
   };
@@ -82,17 +106,6 @@ async function doLookup(input: string): Promise<LookupResult> {
     }
   }
 
-  const first = result.entries[0]?.senses[0];
-  const lemma = result.title ?? word;
-  const [en, ru] = await Promise.all([
-    first?.en.length ? '' : machineTranslate(lemma, 'en'),
-    first?.ru.length ? '' : machineTranslate(lemma, 'ru'),
-  ]);
-  result.machine = { en, ru };
-
-  if (result.entries.length === 0 && !en && !ru) {
-    throw new LookupError('not-found');
-  }
   return result;
 }
 
@@ -181,11 +194,13 @@ async function getJson(url: string, attempt = 0): Promise<any> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Builds editable card fields from a lookup result. */
-export function fieldsFrom(result: LookupResult, entryIndex = 0, senseIndex = 0): CardFields {
+/** Builds editable card fields from a lookup result; by default from the meaning that fits the topic. */
+export function fieldsFrom(result: LookupResult, entryIndex = result.pick.entry, senseIndex = result.pick.sense): CardFields {
   const entry = result.entries[entryIndex];
   const sense = entry?.senses[senseIndex];
   const join = (xs: string[] | undefined) => (xs ?? []).join(', ');
+  // The machine translation is of the bare word, so it only stands in for the meaning chosen up front.
+  const picked = (entryIndex === result.pick.entry && senseIndex === result.pick.sense) || senseIndex === 0;
   let word = entry?.word ?? result.query;
   if (result.reflexive && entry?.pos === 'Verb') word = `sich ${word}`;
   return {
@@ -195,10 +210,11 @@ export function fieldsFrom(result: LookupResult, entryIndex = 0, senseIndex = 0)
     forms: entry?.forms ?? '',
     ipa: entry?.ipa ?? '',
     definition: sense?.text ?? '',
-    en: join(sense?.en) || (senseIndex === 0 ? result.machine.en : ''),
-    ru: join(sense?.ru) || (senseIndex === 0 ? result.machine.ru : ''),
+    en: join(sense?.en) || (picked ? result.machine.en : ''),
+    ru: join(sense?.ru) || (picked ? result.machine.ru : ''),
     example: sense?.example ?? '',
     note: '',
+    topic: result.topic,
   };
 }
 

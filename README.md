@@ -27,9 +27,11 @@ Update with `brew upgrade --cask slovarik` or `scoop update slovarik`.
 ## How it works
 
 - **Adding words.** Type a word — with its article if you like (“die Bank”), or with “sich”. Everything comes from the German [Wiktionary](https://de.wiktionary.org). If Wiktionary has no translation, MyMemory fills it in. You can edit any field before saving. Inflected forms lead back to the dictionary form: “Häuser” → *das Haus*, “lief” → *laufen*. You can also paste a whole list of words at once.
+- **Topics.** Set a topic above the word field (“Computing”, “Food & cooking”, or a name of your own) and every word you add goes under it. For the built-in topics Slovarik picks the meaning that belongs to the topic, with that meaning's translations and example: *die Maus* under Computing is the computer mouse, *der Speicher* is memory, not the attic. To fix words added earlier, paste them again in list mode with a topic and tick “Update words already in the dictionary”: the meaning changes, progress and notes stay. The dictionary can be filtered by topic, and review cards show it.
 - **Reviewing.** A card shows the word; press Space to see the answer. Then rate how well you remembered it: Again, Hard, Good or Easy (keys 1–4). FSRS uses that rating to decide when you'll see the word next: in minutes, days or months.
 - **Gender by color:** *der* is blue, *die* is red, *das* is green. You can hide the article on the front of the card and recall it yourself.
-- **Also included:** reverse cards (Russian → German), pronunciation with the system voice, stats, and light and dark themes.
+- **Stats:** a chart of how many words are new, being learned and learned for good on every day, with a breakdown by topic; plus a streak, a heatmap of study days and a forecast of upcoming reviews.
+- **Also included:** reverse cards (Russian → German), pronunciation with the system voice, and light and dark themes.
 - **Interface language:** English, Deutsch or Русский — switch it in Settings.
 - **Your data stays on your computer**, in a single `slovarik.json` file with a daily backup next to it. Export and import as JSON or CSV.
 - **Optional sync between computers** through a secret gist on your GitHub. In Settings → Sync, create a token with the “gist” scope and paste it in. The app then syncs on start, after changes and every few minutes. Words, edits, reviews and deletions from every computer are merged. The token is kept in the system keychain, never in the synced file. A secret gist isn't listed on your profile, but anyone with its link can open it.

@@ -1,6 +1,6 @@
 import type { Card, CardFields } from './types';
 
-const COLUMNS: (keyof CardFields)[] = ['article', 'word', 'pos', 'forms', 'definition', 'en', 'ru', 'example', 'note'];
+const COLUMNS: (keyof CardFields)[] = ['article', 'word', 'pos', 'forms', 'definition', 'en', 'ru', 'example', 'note', 'topic'];
 
 const escape = (v: string) => (/[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
@@ -73,6 +73,7 @@ export function cardsFromCsv(text: string): CardFields[] {
       ru: get('ru'),
       example: get('example'),
       note: get('note'),
+      topic: get('topic'),
     });
   }
   return out;

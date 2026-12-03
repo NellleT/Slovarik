@@ -16,6 +16,8 @@ export interface CardFields {
   /** example sentence; *word* marks emphasis */
   example: string;
   note: string;
+  /** user's category ("Informatik", "Еда"); also steers which meaning a lookup picks */
+  topic: string;
 }
 
 export type CardState = 'new' | 'learning' | 'review' | 'relearning';

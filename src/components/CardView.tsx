@@ -75,7 +75,10 @@ export function CardView({ card, dir, revealed, hideArticle }: Props) {
     return (
       <>
         <div className="card-meta">
-          <span>{L.review.reverseQuestion}</span>
+          <span>
+            {L.review.reverseQuestion}
+            {card.topic && <span className="topic-tag">{card.topic}</span>}
+          </span>
           {revealed && speakButton}
         </div>
         <div className="headword reverse">
@@ -105,7 +108,10 @@ export function CardView({ card, dir, revealed, hideArticle }: Props) {
   return (
     <>
       <div className="card-meta">
-        <span>{card.pos}</span>
+        <span>
+          {card.pos}
+          {card.topic && <span className="topic-tag">{card.topic}</span>}
+        </span>
         {speakButton}
       </div>
       <div className="headword">

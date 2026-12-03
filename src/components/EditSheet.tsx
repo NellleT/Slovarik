@@ -8,8 +8,8 @@ import { CardEditor } from './CardEditor';
 import { Icon } from './Icon';
 
 function fieldsOf(c: Card): CardFields {
-  const { word, article, pos, forms, ipa, definition, en, ru, example, note } = c;
-  return { word, article, pos, forms, ipa, definition, en, ru, example, note };
+  const { word, article, pos, forms, ipa, definition, en, ru, example, note, topic } = c;
+  return { word, article, pos, forms, ipa, definition, en, ru, example, note, topic };
 }
 
 export function EditSheet({ id }: { id: string }) {

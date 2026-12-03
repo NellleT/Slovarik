@@ -1734,6 +1734,336 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+
+.segmented.small {
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.segmented.small button {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.panel-head .segmented {
+  align-self: center;
+}
+
+.growth {
+  position: relative;
+  width: 100%;
+  min-height: 208px;
+}
+
+.growth svg {
+  display: block;
+  overflow: visible;
+  border-radius: 4px;
+  touch-action: pan-y;
+}
+
+.growth svg:focus {
+  outline: none;
+}
+
+.growth svg:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 6px;
+}
+
+.growth .grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.growth .baseline {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.growth .gap {
+  fill: none;
+  /* the chart sits on the page, not on a card */
+  stroke: var(--bg);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.growth .tick {
+  fill: var(--ink-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.growth .cursor line {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.growth .cursor circle {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  min-width: 150px;
+  padding: 9px 12px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+
+.chart-tip .date {
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.chart-tip .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.7;
+}
+
+.chart-tip .row i {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.chart-tip .row b {
+  min-width: 2.2em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tip .row span {
+  color: var(--ink-2);
+}
+
+.chart-tip .sum {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-3);
+}
+
+.growth-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 6px;
+}
+
+.growth-foot .split-legend {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+
+.growth-foot .delta {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.topic-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic-rows button {
+  display: grid;
+  grid-template-columns: minmax(120px, 34%) 1fr auto;
+  align-items: center;
+  gap: 16px;
+  width: calc(100% + 20px);
+  min-height: 38px;
+  padding: 4px 10px;
+  margin: 0 -10px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.topic-rows button:hover {
+  background: var(--surface-2);
+}
+
+.topic-rows .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+
+.topic-rows .name.none {
+  color: var(--ink-3);
+}
+
+.topic-rows .meter {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--heat-0);
+}
+
+.topic-rows .meter i {
+  height: 100%;
+}
+
+.topic-rows .num {
+  min-width: 64px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ——— Topics ——— */
+
+.topic-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: -8px 0 16px;
+}
+
+.topic-bar label {
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.topic-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.topic-bar .topic-field input {
+  width: 280px;
+  height: 34px;
+  padding: 0 30px 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13.5px;
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.topic-bar .topic-field input:focus {
+  border-color: var(--ink-2);
+  box-shadow: 0 0 0 3px var(--surface-2);
+}
+
+.topic-field input::placeholder {
+  color: var(--ink-3);
+}
+
+/* The browser's own datalist arrow would sit on top of the clear button. */
+.topic-field input::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
+.topic-field .clear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--ink-3);
+}
+
+.topic-field .clear:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.topic-hint {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.topic-field.in-editor {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+}
+
+.topic-field.in-editor input {
+  width: 100%;
+  padding: 6px 30px 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  line-height: 1.45;
+  outline: none;
+  transition: background 0.15s;
+}
+
+.topic-field.in-editor input:hover,
+.topic-field.in-editor input:focus {
+  background: var(--surface-2);
+}
+
+.topic-field.in-editor input:focus {
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+.topic-tag {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  letter-spacing: 0;
+}
+
+.card-meta > span:first-child:empty {
+  display: none;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.check input {
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}
+
+.topic-select {
+  max-width: 200px;
+}
+
 /* ——— Toast ——— */
 
 .toast {

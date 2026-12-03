@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react';
 import { t } from '../lib/i18n';
+import { TopicField } from './TopicField';
 import type { Sense } from '../lib/wikitext';
 import type { Article, CardFields } from '../lib/types';
 
@@ -23,9 +24,11 @@ interface Props {
   senseIndex?: number;
   onPickSense?: (i: number) => void;
   wordInputRef?: React.Ref<HTMLInputElement>;
+  /** the Add screen sets the topic for all new words above the card */
+  hideTopic?: boolean;
 }
 
-export function CardEditor({ value, onChange, senses, senseIndex = 0, onPickSense, wordInputRef }: Props) {
+export function CardEditor({ value, onChange, senses, senseIndex = 0, onPickSense, wordInputRef, hideTopic }: Props) {
   const [showSenses, setShowSenses] = useState(false);
   const set = <K extends keyof CardFields>(k: K, v: CardFields[K]) => onChange({ ...value, [k]: v });
 
@@ -141,6 +144,13 @@ export function CardEditor({ value, onChange, senses, senseIndex = 0, onPickSens
           placeholder={L.notePlaceholder}
           onChange={(e) => set('note', e.target.value)}
         />
+
+        {!hideTopic && (
+          <>
+            <label htmlFor="f-topic">{L.topic}</label>
+            <TopicField id="f-topic" className="in-editor" value={value.topic} onChange={(v) => set('topic', v)} placeholder={t().topic.none} />
+          </>
+        )}
       </div>
     </div>
   );

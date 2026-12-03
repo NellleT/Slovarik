@@ -6,6 +6,8 @@ export type Article = 'der' | 'die' | 'das';
 
 export interface Sense {
   text: string;
+  /** context labels from {{K|…}}, e.g. ["EDV"] or ["Sport", "kurz für"] */
+  labels: string[];
   example: string;
   en: string[];
   ru: string[];
@@ -160,6 +162,7 @@ function parseEntry(title: string, heading: string, body: string, posList: strin
     const n = Number(m.n);
     senses.push({
       text,
+      labels: contextLabels(m.text),
       example: examples.find((e) => e.n === m.n)?.text ?? '',
       en: forSense(translations.en, n),
       ru: forSense(translations.ru, n),
@@ -175,6 +178,17 @@ function parseEntry(title: string, heading: string, body: string, posList: strin
     ipa: parseIpa(sections['Aussprache'] ?? []),
     senses,
   };
+}
+
+function contextLabels(raw: string): string[] {
+  const out: string[] = [];
+  for (const m of raw.matchAll(/\{\{K\|([^{}]*)\}\}/g)) {
+    for (const p of m[1].split('|')) {
+      const label = p.trim();
+      if (label && !label.includes('=') && !out.includes(label)) out.push(label);
+    }
+  }
+  return out;
 }
 
 /** Wiktionary definitions can run for a paragraph; keep the first clause. */

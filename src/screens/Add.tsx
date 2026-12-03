@@ -1,16 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
 import { CardEditor } from '../components/CardEditor';
+import { TopicField } from '../components/TopicField';
+import { bestSense, isKnownTopic, topicKeys } from '../lib/topics';
 import { fieldsFrom, lookup, lookupErrorText, LookupError, type LookupResult } from '../lib/lookup';
 import { t } from '../lib/i18n';
-import { addCard, deleteCard, findDuplicate, useDb } from '../lib/store';
+import { addCard, deleteCard, findDuplicate, updateCard, useDb } from '../lib/store';
 import type { CardFields } from '../lib/types';
 import { modKey, openEditor, takeAddDraft, toast } from '../lib/ui';
 
 type Mode = 'one' | 'list';
 
+const TOPIC_KEY = 'slovarik.addTopic';
+
+/** The topic new words go under; kept between visits, since words usually come in themed batches. */
+function useAddTopic(): [string, (t: string) => void] {
+  const [topic, setTopic] = useState(() => {
+    try {
+      return localStorage.getItem(TOPIC_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const set = (v: string) => {
+    setTopic(v);
+    try {
+      localStorage.setItem(TOPIC_KEY, v);
+    } catch {}
+  };
+  return [topic, set];
+}
+
 export function Add() {
   const [mode, setMode] = useState<Mode>('one');
+  const [topicInput, setTopic] = useAddTopic();
+  const topic = topicInput.trim();
   const L = t().add;
+  const T = t().topic;
   return (
     <div className="page">
       <div className="page-head">
@@ -24,18 +49,23 @@ export function Add() {
           </button>
         </div>
       </div>
-      {mode === 'one' ? <AddOne /> : <AddList />}
+      <div className="topic-bar">
+        <label htmlFor="add-topic">{T.label}</label>
+        <TopicField id="add-topic" value={topicInput} onChange={setTopic} />
+        {topic && <span className="topic-hint">{isKnownTopic(topic) ? T.hintKnown : T.hintCustom}</span>}
+      </div>
+      {mode === 'one' ? <AddOne topic={topic} /> : <AddList topic={topic} />}
     </div>
   );
 }
 
 type Status = 'idle' | 'loading' | 'found' | 'manual' | 'error';
 
-function blank(word: string): CardFields {
-  return { word, article: null, pos: '', forms: '', ipa: '', definition: '', en: '', ru: '', example: '', note: '' };
+function blank(word: string, topic: string): CardFields {
+  return { word, article: null, pos: '', forms: '', ipa: '', definition: '', en: '', ru: '', example: '', note: '', topic };
 }
 
-function AddOne() {
+function AddOne({ topic }: { topic: string }) {
   useDb(); // re-check duplicates when the dictionary changes
   const [query, setQuery] = useState(() => takeAddDraft() ?? '');
   const [status, setStatus] = useState<Status>('idle');
@@ -48,22 +78,25 @@ function AddOne() {
   const lookedUp = useRef('');
 
   const q = query.trim();
+  // A lookup is for a word under a topic: changing either looks it up again.
+  const key = `${q}\n${topic}`;
 
   async function run(text: string) {
-    lookedUp.current = text;
+    const k = `${text}\n${topic}`;
+    lookedUp.current = k;
     setStatus('loading');
     try {
-      const r = await lookup(text);
-      if (lookedUp.current !== text) return;
+      const r = await lookup(text, topic);
+      if (lookedUp.current !== k) return;
       setResult(r);
-      setEntry(0);
-      setSense(0);
+      setEntry(r.pick.entry);
+      setSense(r.pick.sense);
       setFields(fieldsFrom(r));
       setStatus('found');
     } catch (e) {
-      if (lookedUp.current !== text) return;
+      if (lookedUp.current !== k) return;
       setResult(null);
-      setFields(blank(text.replace(/^(der|die|das)\s+/i, '')));
+      setFields(blank(text.replace(/^(der|die|das)\s+/i, ''), topic));
       setError(lookupErrorText(e));
       setStatus(e instanceof LookupError && e.message === 'not-found' ? 'manual' : 'error');
     }
@@ -77,18 +110,19 @@ function AddOne() {
       setResult(null);
       return;
     }
-    if (q === lookedUp.current) return;
-    const t = setTimeout(() => lookedUp.current !== q && run(q), 650);
+    if (key === lookedUp.current) return;
+    const t = setTimeout(() => lookedUp.current !== key && run(q), 650);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [key]);
 
   useEffect(() => inputRef.current?.focus(), []);
 
   function pickEntry(i: number) {
     if (!result) return;
+    const si = bestSense(result.entries[i], topicKeys(topic));
     setEntry(i);
-    setSense(0);
-    setFields(fieldsFrom(result, i, 0));
+    setSense(si);
+    setFields(fieldsFrom(result, i, si));
   }
 
   function pickSense(i: number) {
@@ -143,7 +177,7 @@ function AddOne() {
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.metaKey || e.ctrlKey) return;
             e.preventDefault();
-            if (q && q !== lookedUp.current) run(q);
+            if (q && key !== lookedUp.current) run(q);
             else save();
           }}
           placeholder={L.placeholder}
@@ -157,7 +191,7 @@ function AddOne() {
               <span className="spinner" /> {L.searching}
             </>
           )}
-          {status === 'found' && q === lookedUp.current && (
+          {status === 'found' && key === lookedUp.current && (
             <>
               <span>{L.enterToAdd}</span>
             </>
@@ -198,12 +232,16 @@ function AddOne() {
             senses={result?.entries[entry]?.senses}
             senseIndex={sense}
             onPickSense={pickSense}
+            hideTopic
           />
           <div className="add-foot">
             <button className="btn primary" onClick={save} disabled={!fields.word.trim() || status === 'loading'}>
               {L.addButton} <span className="kbd">{modKey}+Enter</span>
             </button>
             <span className="source">
+              {result?.pick.byTopic && entry === result.pick.entry && sense === result.pick.sense
+                ? `${L.pickedByTopic(result.topic)} · `
+                : ''}
               {result?.title ? 'Wiktionary · CC BY-SA' : ''}
               {result && (result.machine.en || result.machine.ru) ? ` · ${L.machine}` : ''}
             </span>
@@ -222,15 +260,28 @@ function AddOne() {
 
 interface BatchItem {
   word: string;
-  status: 'wait' | 'loading' | 'added' | 'dup' | 'missing' | 'error';
+  status: 'wait' | 'loading' | 'added' | 'updated' | 'dup' | 'missing' | 'error';
   summary?: string;
 }
 
-function AddList() {
+/**
+ * What a fresh lookup changes on a card that's already there: the topic, and
+ * when the topic found its meaning, everything but the word and the note.
+ */
+function refreshed(f: CardFields, byTopic: boolean): Partial<CardFields> {
+  if (!byTopic) return { topic: f.topic };
+  const { word: _w, note: _n, ...rest } = f;
+  // Keep what the card has where the dictionary has nothing.
+  return Object.fromEntries(Object.entries(rest).filter(([k, v]) => k === 'topic' || v)) as Partial<CardFields>;
+}
+
+function AddList({ topic }: { topic: string }) {
   const [text, setText] = useState('');
   const [items, setItems] = useState<BatchItem[]>([]);
   const [running, setRunning] = useState(false);
+  const [refreshExisting, setRefreshExisting] = useState(false);
   const cancel = useRef(false);
+  const canUpdate = topic !== '';
 
   const words = [
     ...new Set(
@@ -250,25 +301,28 @@ function AddList() {
       list[i] = { ...list[i], ...patch };
       setItems([...list]);
     };
+    const refresh = refreshExisting && canUpdate;
     for (let i = 0; i < list.length; i++) {
       if (cancel.current) break;
       const word = list[i].word;
-      if (findDuplicate(word)) {
+      if (!refresh && findDuplicate(word)) {
         update(i, { status: 'dup' });
         continue;
       }
       update(i, { status: 'loading' });
       try {
-        const r = await lookup(word);
+        const r = await lookup(word, topic);
         const f = fieldsFrom(r);
-        if (findDuplicate(f.word)) {
+        const summary = [f.article ? `${f.article} ${f.word}` : f.word, f.ru || f.en].filter(Boolean).join(' — ');
+        const dup = findDuplicate(word) ?? findDuplicate(f.word);
+        if (dup && refresh) {
+          updateCard(dup.id, refreshed(f, r.pick.byTopic));
+          update(i, { status: 'updated', summary });
+        } else if (dup) {
           update(i, { status: 'dup' });
         } else {
           addCard(f);
-          update(i, {
-            status: 'added',
-            summary: [f.article ? `${f.article} ${f.word}` : f.word, f.ru || f.en].filter(Boolean).join(' — '),
-          });
+          update(i, { status: 'added', summary });
         }
       } catch (e) {
         update(i, { status: e instanceof LookupError && e.message === 'not-found' ? 'missing' : 'error' });
@@ -278,7 +332,9 @@ function AddList() {
     }
     setRunning(false);
     const added = list.filter((x) => x.status === 'added').length;
-    if (added) toast(t().add.addedMany(added));
+    const updated = list.filter((x) => x.status === 'updated').length;
+    const L = t().add;
+    if (added || updated) toast([added && L.addedMany(added), updated && L.updatedMany(updated)].filter(Boolean).join(' · '));
   }
 
   const done = items.filter((x) => x.status !== 'wait' && x.status !== 'loading').length;
@@ -294,6 +350,12 @@ function AddList() {
         disabled={running}
         aria-label={L.listLabel}
       />
+      {canUpdate && (
+        <label className="check">
+          <input type="checkbox" checked={refreshExisting} onChange={(e) => setRefreshExisting(e.target.checked)} disabled={running} />
+          <span>{L.updateExisting}</span>
+        </label>
+      )}
       <div className="add-foot">
         {running ? (
           <button className="btn" onClick={() => (cancel.current = true)}>
@@ -304,7 +366,7 @@ function AddList() {
             {L.findAndAdd(words.length)}
           </button>
         )}
-        <span className="source">{L.skipNote}</span>
+        <span className="source">{refreshExisting && canUpdate ? L.updateNote : L.skipNote}</span>
       </div>
 
       {items.length > 0 && (

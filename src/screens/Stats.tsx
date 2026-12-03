@@ -1,13 +1,20 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { BANDS, GrowthChart } from '../components/GrowthChart';
 import { DAY } from '../lib/fsrs';
 import { t } from '../lib/i18n';
+import { bucketCounts, history, type BucketCounts } from '../lib/progress';
 import { dayStart, forecast } from '../lib/queue';
 import { useDb } from '../lib/store';
 import type { Db } from '../lib/types';
+import { openLibrary } from '../lib/ui';
 
 const WEEKS = 26;
 const FORECAST_DAYS = 30;
-const KNOWN_DAYS = 21;
+
+type Range = 'month' | 'quarter' | 'year' | 'all';
+const RANGE_DAYS: Record<Exclude<Range, 'all'>, number> = { month: 30, quarter: 90, year: 365 };
+/** A dictionary started yesterday still gets a two-week frame, so the start reads as a start. */
+const MIN_DAYS = 14;
 
 
 function dailyCounts(db: Db): Map<number, number> {
@@ -45,22 +52,12 @@ export function Stats() {
         if (rating > 1) correct++;
       }
     }
-    let fresh = 0;
-    let learning = 0;
-    let known = 0;
-    for (const c of db.cards) {
-      const f = c.srs.fwd;
-      if (f.state === 'new') fresh++;
-      else if (f.state === 'review' && f.stability >= KNOWN_DAYS) known++;
-      else learning++;
-    }
+    const b = bucketCounts(db.cards);
     return {
       days,
       streak: streak(days, now),
       accuracy: reviewed ? Math.round((correct / reviewed) * 100) : null,
-      fresh,
-      learning,
-      known,
+      known: b.known,
       forecast: forecast(db, now, FORECAST_DAYS),
     };
   }, [db]);
@@ -119,6 +116,9 @@ export function Stats() {
         </div>
       </div>
 
+      {cardsTotal > 0 && <Growth db={db} now={now} />}
+      <Topics db={db} />
+
       <section className="panel">
         <div className="panel-head">
           <h2>{L.activity}</h2>
@@ -175,33 +175,110 @@ export function Stats() {
         </div>
       </section>
 
-      {cardsTotal > 0 && (
-        <section className="panel">
-          <div className="panel-head">
-            <h2>{L.where}</h2>
-          </div>
-          <div className="split">
-            {[
-              [s.known, 'var(--heat-4)'],
-              [s.learning, 'var(--heat-2)'],
-              [s.fresh, 'var(--heat-1)'],
-            ].map(([n, bg], i) =>
-              Number(n) > 0 ? <div key={i} style={{ flex: Number(n), background: String(bg) }} /> : null,
-            )}
-          </div>
-          <div className="split-legend">
-            <span>
-              <i className="swatch" style={{ background: 'var(--heat-4)' }} /> {L.learned} <b>{s.known}</b>
-            </span>
-            <span>
-              <i className="swatch" style={{ background: 'var(--heat-2)' }} /> {L.learning} <b>{s.learning}</b>
-            </span>
-            <span>
-              <i className="swatch" style={{ background: 'var(--heat-1)' }} /> {L.fresh} <b>{s.fresh}</b>
-            </span>
-          </div>
-        </section>
-      )}
     </div>
+  );
+}
+
+function Growth({ db, now }: { db: Db; now: number }) {
+  const first = useMemo(() => Math.min(now, ...db.cards.map((c) => c.created)), [db.cards, now]);
+  const span = Math.round((dayStart(now) - dayStart(first)) / DAY);
+  const ranges = (Object.keys(RANGE_DAYS) as Exclude<Range, 'all'>[]).filter((r) => RANGE_DAYS[r] < span);
+  const [range, setRange] = useState<Range>(() => (span > 365 ? 'year' : 'all'));
+  const shown: Range = range === 'all' || ranges.includes(range) ? range : 'all';
+  const days = shown === 'all' ? Math.max(span, MIN_DAYS - 1) : RANGE_DAYS[shown];
+  const from = dayStart(now) - days * DAY + DAY / 2;
+
+  const points = useMemo(() => history(db, from, now), [db, from, now]);
+  const L = t().stats;
+  const axisFmt = new Intl.DateTimeFormat(
+    t().locale,
+    days > 300 ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' },
+  );
+  const tipFmt = new Intl.DateTimeFormat(t().locale, { day: 'numeric', month: 'long', year: days > 300 ? 'numeric' : undefined });
+  const a = points[0];
+  const z = points[points.length - 1];
+  const gained = z.known - a.known;
+  const added = z.fresh + z.learning + z.known - (a.fresh + a.learning + a.known);
+  const labels = { known: L.learned, learning: L.learning, fresh: L.fresh };
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>{L.growth}</h2>
+        {ranges.length > 0 && (
+          <div className="segmented small" role="group" aria-label={L.range}>
+            {[...ranges, 'all' as const].map((r) => (
+              <button key={r} aria-pressed={shown === r} onClick={() => setRange(r)}>
+                {L.ranges[r]}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <GrowthChart
+        points={points}
+        formatAxis={(d) => axisFmt.format(d).replace('.', '')}
+        formatTip={(d) => tipFmt.format(d)}
+      />
+      <div className="growth-foot">
+        <div className="split-legend">
+          {BANDS.map((b) => (
+            <span key={b.key}>
+              <i className="swatch" style={{ background: b.color }} /> {labels[b.key]} <b>{z[b.key]}</b>
+            </span>
+          ))}
+        </div>
+        <span className="delta">
+          {[gained > 0 && L.deltaKnown(gained), added > 0 && L.deltaAdded(added)].filter(Boolean).join(' · ')}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function Topics({ db }: { db: Db }) {
+  const rows = useMemo(() => {
+    const groups = new Map<string, Db['cards']>();
+    for (const c of db.cards) {
+      const list = groups.get(c.topic);
+      if (list) list.push(c);
+      else groups.set(c.topic, [c]);
+    }
+    return [...groups.entries()]
+      .map(([topic, cards]) => ({ topic, total: cards.length, ...bucketCounts(cards) }))
+      .sort((a, b) => Number(!a.topic) - Number(!b.topic) || b.total - a.total || a.topic.localeCompare(b.topic));
+  }, [db.cards]);
+  if (!rows.some((r) => r.topic)) return null;
+  const L = t().stats;
+  const labels = { known: L.learned, learning: L.learning, fresh: L.fresh };
+  const count = (r: BucketCounts, key: (typeof BANDS)[number]['key']) => (key === 'fresh' ? r.new : r[key]);
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>{L.topics}</h2>
+      </div>
+      <ul className="topic-rows">
+        {rows.map((r) => {
+          const name = r.topic || t().topic.none;
+          return (
+            <li key={r.topic}>
+              <button
+                onClick={() => openLibrary(r.topic)}
+                title={`${L.openTopic(name)}\n${BANDS.map((b) => `${labels[b.key]}: ${count(r, b.key)}`).join(' · ')}`}
+              >
+                <span className={`name ${r.topic ? '' : 'none'}`}>{name}</span>
+                <span className="meter" aria-hidden="true">
+                  {BANDS.map((b) =>
+                    count(r, b.key) > 0 ? <i key={b.key} style={{ flex: count(r, b.key), background: b.color }} /> : null,
+                  )}
+                </span>
+                <span className="num">{L.topicOf(r.known, r.total)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

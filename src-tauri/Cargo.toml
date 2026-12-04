@@ -1,6 +1,6 @@
 [package]
 name = "slovarik"
-version = "0.4.0"
+version = "0.5.0"
 description = "Flashcards for German vocabulary"
 edition = "2021"
 rust-version = "1.88"

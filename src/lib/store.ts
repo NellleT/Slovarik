@@ -165,16 +165,82 @@ export function deleteCard(id: string): Card | undefined {
 }
 
 export function restoreCard(card: Card) {
-  if (db.cards.some((c) => c.id === card.id)) return;
-  // A newer edit time than the deletion keeps the card alive on other devices too.
-  const cards = [...db.cards, { ...card, updated: Date.now() }].sort((a, b) => a.created - b.created);
-  const { [card.id]: _, ...deleted } = db.deleted;
+  restoreCards([card]);
+}
+
+/** Brings deleted cards back, review progress included. */
+export function restoreCards(list: Card[]) {
+  const ids = new Set(db.cards.map((c) => c.id));
+  const back = list.filter((c) => !ids.has(c.id));
+  if (back.length === 0) return;
+  const now = Date.now();
+  // A newer edit time than the deletion keeps the cards alive on other devices too.
+  const cards = [...db.cards, ...back.map((c) => ({ ...c, updated: now }))].sort((a, b) => a.created - b.created);
+  const deleted = { ...db.deleted };
+  for (const c of back) delete deleted[c.id];
   commit({ ...db, cards, deleted });
 }
 
 export function resetCard(id: string) {
+  resetCards([id]);
+}
+
+// Changes to many cards at once (selection in the dictionary). Each is one
+// commit, so one save and one sync. They return the cards as they were
+// before, for undo.
+
+const pick = (ids: Iterable<string>) => {
+  const set = new Set(ids);
+  return { set, before: db.cards.filter((c) => set.has(c.id)) };
+};
+
+/** Sets the same fields (e.g. the topic) on several cards; their review progress stays as it is. */
+export function updateCards(ids: Iterable<string>, fields: Partial<CardFields>): Card[] {
+  const { set, before } = pick(ids);
+  if (before.length === 0) return before;
   const now = Date.now();
-  commit({ ...db, cards: db.cards.map((c) => (c.id === id ? { ...c, srs: { fwd: newSrs(now) }, srsAt: now } : c)) });
+  commit({
+    ...db,
+    cards: db.cards.map((c) => (set.has(c.id) ? { ...c, ...trimFields({ ...c, ...fields }), updated: now } : c)),
+  });
+  return before;
+}
+
+/** Makes several cards new again. */
+export function resetCards(ids: Iterable<string>): Card[] {
+  const { set, before } = pick(ids);
+  if (before.length === 0) return before;
+  const now = Date.now();
+  commit({ ...db, cards: db.cards.map((c) => (set.has(c.id) ? { ...c, srs: { fwd: newSrs(now) }, srsAt: now } : c)) });
+  return before;
+}
+
+export function deleteCards(ids: Iterable<string>): Card[] {
+  const { set, before } = pick(ids);
+  if (before.length === 0) return before;
+  const now = Date.now();
+  const deleted = { ...db.deleted };
+  for (const c of before) deleted[c.id] = now;
+  commit({ ...db, cards: db.cards.filter((c) => !set.has(c.id)), deleted });
+  return before;
+}
+
+/**
+ * Undoes a topic change (updateCards) or resetCards: puts back the topic or
+ * the review progress the cards had, and nothing else, so an edit made in
+ * between survives. Stamped now, so the undo also wins on sync.
+ */
+export function revertCards(before: Card[], part: 'topic' | 'progress') {
+  const old = new Map(before.map((c) => [c.id, c]));
+  const now = Date.now();
+  commit({
+    ...db,
+    cards: db.cards.map((c) => {
+      const o = old.get(c.id);
+      if (!o) return c;
+      return part === 'topic' ? { ...c, topic: o.topic, updated: now } : { ...c, srs: o.srs, srsAt: now };
+    }),
+  });
 }
 
 interface UndoEntry {

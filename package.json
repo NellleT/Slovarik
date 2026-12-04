@@ -1,7 +1,7 @@
 {
   "name": "slovarik",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Карточки для немецких слов с автоматическим переводом",
   "type": "module",
   "scripts": {

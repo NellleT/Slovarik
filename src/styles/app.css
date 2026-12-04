@@ -1289,6 +1289,111 @@ main {
   color: var(--ink);
 }
 
+/* ——— Selection in the dictionary ——— */
+
+.page-head > .btn,
+.head-actions {
+  align-self: center;
+}
+
+.head-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.rows.selecting button {
+  grid-template-columns: 18px minmax(130px, 36%) 1fr auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rows .tick {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 5px;
+  color: transparent;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+.rows button.on {
+  background: var(--surface-2);
+}
+
+.rows button.on .tick {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.selbar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  margin-top: 20px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.selbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.selbar-label {
+  margin-right: 6px;
+  font-weight: 500;
+}
+
+.selbar-label .muted {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.selbar .spacer {
+  flex: 1;
+}
+
+.selbar .btn {
+  height: 34px;
+  padding: 0 12px;
+}
+
+.topic-field.in-bar input {
+  width: 220px;
+  height: 34px;
+  padding: 0 30px 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 13.5px;
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.topic-field.in-bar input:focus {
+  border-color: var(--ink-2);
+  box-shadow: 0 0 0 3px var(--surface-2);
+}
+
+/* The toast would cover the selection bar; lift it above. */
+.app:has(.selbar) .toast {
+  bottom: 92px;
+}
+
 .list-empty {
   padding: 48px 0;
   color: var(--ink-3);
@@ -2114,6 +2219,9 @@ main {
   }
   .rows button {
     grid-template-columns: 1fr auto;
+  }
+  .rows.selecting button {
+    grid-template-columns: 18px 1fr auto;
   }
   .rows .t {
     display: none;

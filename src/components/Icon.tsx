@@ -20,6 +20,7 @@ const paths = {
     </>
   ),
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  check: <path d="M5.5 12.5l4.2 4.2 8.8-9.4" />,
   sync: (
     <>
       <path d="M19 12a7 7 0 0 1-12.2 4.7" />

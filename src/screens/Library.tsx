@@ -195,7 +195,7 @@ export function Library() {
           {L.title}<span className="count">{db.cards.length}</span>
         </h1>
         {selecting ? (
-          <div className="head-actions">
+          <div className="select-actions">
             <button className="btn quiet" onClick={() => setSelected((s) => toggleAll(s, visibleIds))} disabled={visibleIds.length === 0}>
               {allVisiblePicked ? L.selectNone : L.selectAll(visibleIds.length)}
             </button>

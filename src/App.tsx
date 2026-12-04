@@ -4,7 +4,7 @@ import { Icon } from './components/Icon';
 import { SettingsDialog } from './components/SettingsDialog';
 import { SyncIndicator } from './components/Sync';
 import { t } from './lib/i18n';
-import { counts, buildQueue } from './lib/queue';
+import { activeTopic, counts, buildQueue } from './lib/queue';
 import { useDb } from './lib/store';
 import { dismissToast, isMac, navigate, openSettings, useUi, type Screen } from './lib/ui';
 import { Add } from './screens/Add';
@@ -18,11 +18,12 @@ export function App() {
   const db = useDb();
   const ui = useUi();
 
+  // The badge counts what the Learn screen will show, so it follows the chosen topic.
   const due = useMemo(() => {
     const now = Date.now();
-    const c = counts(buildQueue(db, now), now);
+    const c = counts(buildQueue(db, now, activeTopic(db, ui.reviewTopic)), now);
     return c.fresh + c.learning + c.review;
-  }, [db]);
+  }, [db, ui.reviewTopic]);
 
   useEffect(() => {
     const root = document.documentElement;

@@ -4,11 +4,25 @@ import { Icon } from '../components/Icon';
 import { newSrs, preview, seedFor } from '../lib/fsrs';
 import { formatDelay, formatDue, formatDuration } from '../lib/format';
 import { t } from '../lib/i18n';
-import { doneToday, forecast, itemKey, nextItem, type QueueItem } from '../lib/queue';
+import {
+  activeTopic,
+  buildQueue,
+  counts,
+  doneToday,
+  forecast,
+  itemKey,
+  newPerFreshDay,
+  nextItem,
+  topicLimit,
+  topicOf,
+  topicsInUse,
+  totalNewLimit,
+  type QueueItem,
+} from '../lib/queue';
 import { speak } from '../lib/speech';
 import { answer, canUndo, undoAnswer, useDb } from '../lib/store';
-import type { Direction, Rating } from '../lib/types';
-import { isTyping, modKey, navigate, openEditor, openSettings, useUi } from '../lib/ui';
+import type { Db, Direction, Rating } from '../lib/types';
+import { isTyping, modKey, navigate, openEditor, openSettings, setReviewTopic, useUi } from '../lib/ui';
 
 const RATINGS: { r: Rating; cls: string }[] = [
   { r: 1, cls: 'again' },
@@ -29,12 +43,14 @@ export function Review() {
   // "space, 3, 3" from answering the same card twice.
   const phase = useRef<'question' | 'answer' | 'busy'>('busy');
 
-  const next = useMemo(() => nextItem(db, Date.now(), lastKey), [db, lastKey, tick]);
+  const topic = activeTopic(db, ui.reviewTopic);
+  const next = useMemo(() => nextItem(db, Date.now(), lastKey, topic), [db, lastKey, tick, topic]);
 
   let item: QueueItem | null = null;
   if (cur) {
     const card = db.cards.find((c) => c.id === cur.id);
-    if (card) {
+    // A card of another topic (the topic was just switched) makes way for one of this topic.
+    if (card && (topic === null || topicOf(card) === topic)) {
       const srs = cur.dir === 'fwd' ? card.srs.fwd : (card.srs.rev ?? newSrs(card.created));
       item = { card, dir: cur.dir, srs };
     }
@@ -140,7 +156,7 @@ export function Review() {
 
   if (!item) {
     if (next.item) return null; // the effect above is about to show it
-    return <Done waitUntil={next.waitUntil} />;
+    return <Done waitUntil={next.waitUntil} topic={topic} />;
   }
 
   const c = next.counts;
@@ -164,6 +180,7 @@ export function Review() {
           </span>
         </div>
         <div className="head-actions">
+          <TopicPicker db={db} topic={topic} />
           <button className="icon-btn" onClick={undo} disabled={!canUndo()} title={L.review.undo(modKey)}>
             <Icon name="undo" />
           </button>
@@ -217,19 +234,63 @@ export function Review() {
   );
 }
 
-function Done({ waitUntil }: { waitUntil: number | null }) {
+/** Cards left today for a topic (null = all), as the Learn screen counts them. */
+function dueCount(db: Db, topic: string | null, now: number): number {
+  const c = counts(buildQueue(db, now, topic), now);
+  return c.fresh + c.learning + c.review;
+}
+
+/** Which topic to learn: all of them or one; each option shows what is left for today. */
+function TopicPicker({ db, topic }: { db: Db; topic: string | null }) {
+  const topics = useMemo(() => topicsInUse(db), [db]);
+  // Nothing to choose between until some word has a topic.
+  if (!topics.some(Boolean)) return null;
+  const now = Date.now();
+  const L = t();
+  return (
+    <select
+      className="select review-topic"
+      value={topic === null ? ALL : topic}
+      onChange={(e) => setReviewTopic(e.target.value === ALL ? null : e.target.value)}
+      aria-label={L.review.topicLabel}
+      title={L.review.topicLabel}
+    >
+      <option value={ALL}>
+        {L.topic.all} · {dueCount(db, null, now)}
+      </option>
+      {topics.map((tp) => (
+        <option key={tp} value={tp}>
+          {tp || L.topic.none} · {dueCount(db, tp, now)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Select value for "all topics"; '' already means words without a topic. */
+const ALL = '\u0000all';
+
+function Done({ waitUntil, topic }: { waitUntil: number | null; topic: string | null }) {
   const db = useDb();
   const now = Date.now();
+  const inTopic = topic === null ? db.cards : db.cards.filter((c) => topicOf(c) === topic);
   const today = doneToday(db, now);
-  const tomorrow = forecast(db, now, 2)[1];
-  const freshLeft = db.cards.filter((c) => c.srs.fwd.state === 'new').length;
-  const tomorrowNew = Math.min(freshLeft, db.settings.newPerDay);
+  const tomorrow = forecast({ ...db, cards: inTopic }, now, 2)[1];
+  const freshLeft = inTopic.filter((c) => c.srs.fwd.state === 'new').length;
+  const tomorrowNew = newPerFreshDay(db, topic);
   const minutes = waitUntil ? Math.max(1, Math.ceil((waitUntil - now) / 60_000)) : 0;
-  const nextDue = Math.min(...db.cards.filter((c) => c.srs.fwd.state !== 'new').map((c) => c.srs.fwd.due));
+  const nextDue = Math.min(...inTopic.filter((c) => c.srs.fwd.state !== 'new').map((c) => c.srs.fwd.due));
+  // Done with this topic, but other topics still have cards for today.
+  const elsewhere = topic !== null ? dueCount(db, null, now) : 0;
   const L = t();
 
   return (
     <div className="empty">
+      {topic !== null && (
+        <div className="done-topic">
+          <TopicPicker db={db} topic={topic} />
+        </div>
+      )}
       <p className="eyebrow">{waitUntil ? L.done.pause : L.done.allDone}</p>
       <h1>{waitUntil ? L.done.nextIn(formatDelay(waitUntil - now)) : L.done.finished}</h1>
       <p>
@@ -243,12 +304,18 @@ function Done({ waitUntil }: { waitUntil: number | null }) {
               : L.done.addMore}
       </p>
       <div className="row">
-        <button className="btn primary" onClick={() => navigate('add')}>
-          {L.common.addWords}
-        </button>
+        {elsewhere > 0 ? (
+          <button className="btn primary" onClick={() => setReviewTopic(null)}>
+            {L.review.learnAll(elsewhere)}
+          </button>
+        ) : (
+          <button className="btn primary" onClick={() => navigate('add')}>
+            {L.common.addWords}
+          </button>
+        )}
         {freshLeft > 0 && !waitUntil && (
           <button className="btn" onClick={() => openSettings(true)}>
-            {L.done.newLimit(db.settings.newPerDay)}
+            {L.done.newLimit(topic !== null && db.settings.perTopic ? topicLimit(db.settings, topic) : totalNewLimit(db))}
           </button>
         )}
       </div>

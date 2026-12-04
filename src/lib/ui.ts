@@ -19,9 +19,32 @@ interface UiState {
   addDraft: string | null;
   /** topic to filter the dictionary by when it opens ('' = words without a topic) */
   libraryTopic: string | null;
+  /** topic the Learn screen is limited to ('' = words without a topic, null = all) */
+  reviewTopic: string | null;
 }
 
-let state: UiState = { screen: 'review', editing: null, settings: false, toast: null, addDraft: null, libraryTopic: null };
+// The Learn screen's topic is a choice made on this device, so it lives here and
+// not in the synced settings; remembered between launches.
+const REVIEW_TOPIC_KEY = 'slovarik.reviewTopic';
+
+function loadReviewTopic(): string | null {
+  try {
+    const v = localStorage.getItem(REVIEW_TOPIC_KEY);
+    return v === null ? null : (JSON.parse(v) as string | null);
+  } catch {
+    return null;
+  }
+}
+
+let state: UiState = {
+  screen: 'review',
+  editing: null,
+  settings: false,
+  toast: null,
+  addDraft: null,
+  libraryTopic: null,
+  reviewTopic: loadReviewTopic(),
+};
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<UiState>) {
@@ -55,6 +78,16 @@ export const takeLibraryTopic = () => {
   if (t !== null) state = { ...state, libraryTopic: null };
   return t;
 };
+
+export function setReviewTopic(topic: string | null) {
+  set({ reviewTopic: topic });
+  try {
+    if (topic === null) localStorage.removeItem(REVIEW_TOPIC_KEY);
+    else localStorage.setItem(REVIEW_TOPIC_KEY, JSON.stringify(topic));
+  } catch {
+    // no storage: the choice lasts until the app closes
+  }
+}
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastSeq = 0;

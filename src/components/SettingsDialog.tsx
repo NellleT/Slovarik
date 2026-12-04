@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { cardsFromCsv, toCsv } from '../lib/csv';
 import { LANG_NAMES, t, type LangPref } from '../lib/i18n';
+import { topicLimit, topicsInUse, totalNewLimit } from '../lib/queue';
 import { addCards, exportJson, findDuplicate, importJson, updateSettings, useDb } from '../lib/store';
 import { exportFile, isDesktop, openDataDir } from '../lib/storage';
 import type { Settings } from '../lib/types';
@@ -41,6 +42,7 @@ export function SettingsDialog() {
   const s = db.settings;
   const set = (patch: Partial<Settings>) => updateSettings(patch);
   const fileRef = useRef<HTMLInputElement>(null);
+  const topics = useMemo(() => topicsInUse(db), [db]);
   const L = t().settings;
 
   useEffect(() => {
@@ -111,10 +113,36 @@ export function SettingsDialog() {
             <div className="setting">
               <div>
                 <div className="label">{L.newPerDay}</div>
-                <div className="hint">{L.newPerDayHint}</div>
+                <div className="hint">{s.perTopic ? L.newPerDaySumHint : L.newPerDayHint}</div>
               </div>
-              <Stepper value={s.newPerDay} min={0} max={200} step={5} onChange={(v) => set({ newPerDay: v })} />
+              {s.perTopic ? (
+                <output className="setting-sum">{totalNewLimit(db)}</output>
+              ) : (
+                <Stepper value={s.newPerDay} min={0} max={200} step={5} onChange={(v) => set({ newPerDay: v })} />
+              )}
             </div>
+            {(topics.some(Boolean) || s.perTopic) && (
+              <div className="setting">
+                <div>
+                  <div className="label">{L.perTopic}</div>
+                  <div className="hint">{L.perTopicHint}</div>
+                </div>
+                <Switch on={s.perTopic} onChange={(v) => set({ perTopic: v })} label={L.perTopic} />
+              </div>
+            )}
+            {s.perTopic &&
+              topics.map((tp) => (
+                <div className="setting sub" key={tp}>
+                  <div className={`label ${tp ? '' : 'none'}`}>{tp || t().topic.none}</div>
+                  <Stepper
+                    value={topicLimit(s, tp)}
+                    min={0}
+                    max={200}
+                    step={1}
+                    onChange={(v) => set({ topicNew: { ...s.topicNew, [tp]: v } })}
+                  />
+                </div>
+              ))}
             <div className="setting">
               <div>
                 <div className="label">{L.maxReviews}</div>

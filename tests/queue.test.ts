@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DAY, MINUTE, newSrs, schedule } from '../src/lib/fsrs';
-import { dayStart, itemKey, nextItem } from '../src/lib/queue';
+import {
+  activeTopic,
+  buildQueue,
+  dayStart,
+  itemKey,
+  newPerFreshDay,
+  nextItem,
+  topicsInUse,
+  totalNewLimit,
+} from '../src/lib/queue';
 import { DEFAULT_SETTINGS, type Card, type Db } from '../src/lib/types';
 
 const NOW = new Date('2026-03-02T10:00:00').getTime();
@@ -65,5 +74,72 @@ describe('queue', () => {
     a.srs.fwd = { ...a.srs.fwd, state: 'review', due: NOW + 3 * DAY, stability: 3, difficulty: 5, last: NOW };
     const r = nextItem(db([a], { reverse: true }), NOW, null);
     expect(r.item && itemKey(r.item)).toBe('a:rev');
+  });
+});
+
+describe('topics', () => {
+  // 10 new words of computing, 10 without a topic, 3 of law; created in that order.
+  const t = (id: string, topic: string, i: number) => ({ ...card(id, NOW - 10_000 + i), topic });
+  const words = [
+    ...Array.from({ length: 10 }, (_, i) => t(`it${i}`, 'Informatik', i)),
+    ...Array.from({ length: 10 }, (_, i) => t(`gen${i}`, '', 100 + i)),
+    ...Array.from({ length: 3 }, (_, i) => t(`law${i}`, 'Recht', 200 + i)),
+  ];
+  const fresh = (d: Db, topic: string | null = null) => buildQueue(d, NOW, topic).fresh.map((i) => i.card.id);
+  /** n new words of these cards answered today, earlier than NOW */
+  const answered = (d: Db, ids: string[]): Db => ({
+    ...d,
+    log: ids.map((id, i) => [dayStart(NOW) + 1000 + i, id, 0, 3, 0, 5000]),
+  });
+
+  it('a shared limit takes the oldest new words of all topics', () => {
+    expect(fresh(db(words, { newPerDay: 12 }))).toEqual([...words.slice(0, 12).map((c) => c.id)]);
+  });
+
+  it('a chosen topic shows only its words, still under the shared limit', () => {
+    const d = db(words, { newPerDay: 4 });
+    expect(fresh(d, 'Recht')).toEqual(['law0', 'law1', 'law2']);
+    expect(fresh(d, '')).toEqual(['gen0', 'gen1', 'gen2', 'gen3']);
+    // 3 new words already today, from another topic: one left for this one.
+    expect(fresh(answered(d, ['it0', 'it1', 'it2']), '')).toEqual(['gen0']);
+  });
+
+  it('per-topic limits: each topic brings its own number of new words', () => {
+    const d = db(words, { perTopic: true, newPerDay: 15, topicNew: { Informatik: 2, '': 10 } });
+    const ids = fresh(d);
+    expect(ids.filter((id) => id.startsWith('it'))).toEqual(['it0', 'it1']);
+    expect(ids.filter((id) => id.startsWith('gen'))).toHaveLength(10);
+    // A topic with no limit of its own falls back to newPerDay.
+    expect(ids.filter((id) => id.startsWith('law'))).toHaveLength(3);
+    expect(nextItem(d, NOW, null).counts.fresh).toBe(15);
+    expect(totalNewLimit(d)).toBe(2 + 10 + 15);
+    expect(newPerFreshDay(d)).toBe(2 + 10 + 3);
+  });
+
+  it('per-topic limits count what each topic already brought in today', () => {
+    const d = answered(db(words, { perTopic: true, topicNew: { Informatik: 2, '': 3 } }), ['it0', 'gen0', 'gen1']);
+    // it0 is no longer new in a real run; here only the log matters.
+    expect(fresh(d, 'Informatik')).toEqual(['it0']);
+    expect(fresh(d, '')).toEqual(['gen0']);
+  });
+
+  it('a limit of 0 pauses a topic', () => {
+    const d = db(words, { perTopic: true, topicNew: { Informatik: 0, '': 0, Recht: 1 } });
+    expect(fresh(d)).toEqual(['law0']);
+  });
+
+  it('lists topics by size with no-topic last, and forgets a topic nobody has', () => {
+    expect(topicsInUse(db(words))).toEqual(['Informatik', 'Recht', '']);
+    expect(activeTopic(db(words), 'Recht')).toBe('Recht');
+    expect(activeTopic(db(words), '')).toBe('');
+    expect(activeTopic(db(words), 'Medizin')).toBeNull();
+    expect(activeTopic(db(words), null)).toBeNull();
+  });
+
+  it('nextItem with a topic never picks a card of another topic', () => {
+    const d = db(words, { newPerDay: 50 });
+    const r = nextItem(d, NOW, null, 'Recht');
+    expect(r.item?.card.id).toBe('law0');
+    expect(r.counts.fresh).toBe(3);
   });
 });

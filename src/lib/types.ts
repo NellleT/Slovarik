@@ -53,7 +53,12 @@ export type Rating = 1 | 2 | 3 | 4;
 export type ReviewLog = [number, string, 0 | 1, Rating, 0 | 1 | 2 | 3, number];
 
 export interface Settings {
+  /** new words a day, all topics together (unless perTopic) */
   newPerDay: number;
+  /** each topic has its own daily limit of new words, from topicNew */
+  perTopic: boolean;
+  /** topic -> new words a day; '' = words without a topic; a topic not listed gets newPerDay */
+  topicNew: Record<string, number>;
   maxReviews: number;
   retention: number;
   reverse: boolean;
@@ -75,6 +80,8 @@ export interface Db {
 
 export const DEFAULT_SETTINGS: Settings = {
   newPerDay: 15,
+  perTopic: false,
+  topicNew: {},
   maxReviews: 200,
   retention: 0.9,
   reverse: false,

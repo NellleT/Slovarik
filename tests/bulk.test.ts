@@ -5,6 +5,7 @@ import {
   applySynced,
   deleteCards,
   getDb,
+  normalizeDb,
   resetCards,
   restoreCards,
   revertCards,
@@ -65,6 +66,24 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.useRealTimers());
+
+describe('normalizeDb settings', () => {
+  it('reads a file from before per-topic limits', () => {
+    const s = normalizeDb({ cards: [], settings: { newPerDay: 7 } }).settings;
+    expect(s.newPerDay).toBe(7);
+    expect(s.perTopic).toBe(false);
+    expect(s.topicNew).toEqual({});
+  });
+
+  it('keeps valid per-topic limits and drops broken ones', () => {
+    const s = normalizeDb({
+      settings: { perTopic: 'yes', topicNew: { Informatik: 2, '': '10', bad: -1, worse: 'x', big: 5000 } },
+    }).settings;
+    expect(s.perTopic).toBe(false);
+    expect(s.topicNew).toEqual({ Informatik: 2, '': 10, big: 999 });
+    expect(normalizeDb({ settings: { perTopic: true, topicNew: null } }).settings).toMatchObject({ perTopic: true, topicNew: {} });
+  });
+});
 
 describe('updateCards', () => {
   it('sets the topic on the chosen cards and keeps their progress', () => {

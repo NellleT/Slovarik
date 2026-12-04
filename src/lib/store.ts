@@ -67,10 +67,24 @@ export function normalizeDb(x: any): Db {
     version: 1,
     cards: Array.isArray(x?.cards) ? x.cards.map((c: any) => normalizeCard(c)) : [],
     log: Array.isArray(x?.log) ? x.log.filter((l: unknown) => Array.isArray(l) && l.length >= 5) : [],
-    settings: { ...DEFAULT_SETTINGS, ...(x?.settings ?? {}) },
+    settings: normalizeSettings(x?.settings),
     settingsAt: Number(x?.settingsAt) || 0,
     deleted,
   };
+}
+
+function normalizeSettings(x: any): Settings {
+  const s: Settings = { ...DEFAULT_SETTINGS, ...(x && typeof x === 'object' ? x : {}) };
+  s.perTopic = s.perTopic === true;
+  const topicNew: Record<string, number> = {};
+  if (s.topicNew && typeof s.topicNew === 'object') {
+    for (const [topic, n] of Object.entries(s.topicNew)) {
+      const v = Math.round(Number(n));
+      if (Number.isFinite(v) && v >= 0) topicNew[topic] = Math.min(v, 999);
+    }
+  }
+  s.topicNew = topicNew;
+  return s;
 }
 
 const EMPTY_FIELDS: CardFields = {

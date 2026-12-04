@@ -1,6 +1,6 @@
 cask "slovarik" do
-  version "0.3.0"
-  sha256 "44fe7103dd43b39d8e2dbaf4dee49bb2cd6545716c7462b381a44f599606ac07"
+  version "0.4.0"
+  sha256 "1e03bc8266a38ed8edac44fb239cf88d3be9f0d09b09799b14c16458c9334b5e"
 
   url "https://github.com/NellleT/Slovarik/releases/download/v#{version}/Slovarik_#{version}_universal.dmg"
   name "Slovarik"

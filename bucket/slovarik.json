@@ -1,13 +1,13 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Flashcards for German vocabulary with automatic explanations and translations",
   "homepage": "https://github.com/NellleT/Slovarik",
   "license": "MIT",
   "notes": "Uses the Microsoft Edge WebView2 runtime, which ships with Windows 10 and 11.",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/NellleT/Slovarik/releases/download/v0.3.0/Slovarik_0.3.0_x64_portable.zip",
-      "hash": "42b70139056c613bb34d53e2e0d1c4fb402a7e63d8990f70a2ecb186815ac46b"
+      "url": "https://github.com/NellleT/Slovarik/releases/download/v0.4.0/Slovarik_0.4.0_x64_portable.zip",
+      "hash": "b63fe9309294a1b7b5998d60d73c82a7920ffc2c12f75b2a4db449e57ec84fd8"
     }
   },
   "shortcuts": [
